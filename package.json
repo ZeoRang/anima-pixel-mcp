@@ -1,0 +1,13 @@
+{
+"name": "anima-pixel-mcp-server",
+"version": "2.2.0",
+"description": "Servidor MCP Multi-Sala para o editor de sprites Anima-Pixel",
+"type": "module",
+"main": "pixelforge-claude-mcp.mjs",
+"scripts": {
+"start": "node pixelforge-claude-mcp.mjs"
+},
+"engines": {
+"node": ">=18.0.0"
+}
+}
