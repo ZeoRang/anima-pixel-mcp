@@ -3,8 +3,17 @@
 import http from 'node:http';
 import crypto from 'node:crypto';
 
-const PORT = Number(process.env.PORT || 3333);
+const parsedPort = Number.parseInt(String(process.env.PORT || '3333'), 10);
+const PORT = Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 3333;
 const AUTH_TOKEN = (process.env.MCP_AUTH_TOKEN || '').trim();
+
+process.on('uncaughtException', err => {
+  console.error('[MCP] uncaughtException:', err);
+});
+
+process.on('unhandledRejection', reason => {
+  console.error('[MCP] unhandledRejection:', reason);
+});
 
 function createRoomState(roomId = 'default') {
   return {
@@ -111,30 +120,16 @@ const MCP_TOOLS = [
     description:
       'Cria uma nova animação 2D em pixel art (até 64x64) no Anima-Pixel. ' +
       'Você pode passar: (A) "frames" como array 3D [frameIndex][y][x] de strings "#RRGGBB" ou null; ' +
-      '(B) "frames" como array de objetos { pixels: [{x, y, color}], rects: [{x, y, w, h, color}] }; ' +
-      'ou (C) "archetype" ("slime", "knight", "coin", "flame") + "frameCount". ' +
+      'ou (B) "frames" como array de objetos { pixels: [{x, y, color}], rects: [{x, y, w, h, color}] }. ' +
       'Sempre informe "tags" (ex: [{"name":"run","from":0,"to":3}]) para atualizar a linha do tempo e exportação Godot 4.',
     inputSchema: {
       type: 'object',
       properties: {
-        room: {
-          type: 'string',
-          description: 'Código opcional da sala isolada (padrão: "default").'
-        },
-        gridSize: {
-          type: 'number',
-          enum: [8, 16, 24, 32, 48, 64],
-          description: 'Largura/altura do sprite em pixels (máx. 64).'
-        },
-        fps: {
-          type: 'number',
-          minimum: 1,
-          maximum: 24,
-          description: 'Velocidade de reprodução em FPS.'
-        },
+        room: { type: 'string', description: 'Código opcional da sala isolada (padrão: "default").' },
+        gridSize: { type: 'number', enum: [8, 16, 24, 32, 48, 64] },
+        fps: { type: 'number', minimum: 1, maximum: 24 },
         tags: {
           type: 'array',
-          description: 'Tags de animação (índices 0-based). Ex: [{"name":"run","from":0,"to":3}]',
           items: {
             type: 'object',
             properties: {
@@ -145,25 +140,8 @@ const MCP_TOOLS = [
             required: ['name', 'from', 'to']
           }
         },
-        frames: {
-          description:
-            'Array de quadros. Aceita: 1) Array 3D [frame][y][x] com "#RRGGBB" ou null; ' +
-            '2) Array de objetos { pixels: [{x,y,color}], rects: [{x,y,w,h,color}] }; ' +
-            '3) Número inteiro (quando usado com archetype).'
-        },
-        archetype: {
-          type: 'string',
-          enum: ['slime', 'knight', 'coin', 'flame'],
-          description: 'Opcional: modelo procedural caso não envie matriz customizada em frames.'
-        },
-        color: {
-          type: 'string',
-          description: 'Cor principal em #RRGGBB (usada com archetype).'
-        },
-        outline: {
-          type: 'boolean',
-          description: 'Se true, adiciona contorno escuro de 1px ao redor dos pixels desenhados.'
-        }
+        frames: { description: 'Array de quadros com pixels/rects ou matriz 3D [frame][y][x].' },
+        outline: { type: 'boolean' }
       }
     }
   },
@@ -173,13 +151,12 @@ const MCP_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        room: { type: 'string', description: 'Código opcional da sala isolada (padrão: "default").' },
-        frameIndex: { type: 'number', minimum: 0, description: 'Índice do quadro (0-based).' },
-        layerIndex: { type: 'number', minimum: 0, description: 'Índice da camada (0-based, padrão 0).' },
-        clearFirst: { type: 'boolean', description: 'Se true, limpa a camada antes de pintar.' },
+        room: { type: 'string' },
+        frameIndex: { type: 'number', minimum: 0 },
+        layerIndex: { type: 'number', minimum: 0 },
+        clearFirst: { type: 'boolean' },
         rects: {
           type: 'array',
-          description: 'Lista opcional de retângulos preenchidos.',
           items: {
             type: 'object',
             properties: {
@@ -194,7 +171,6 @@ const MCP_TOOLS = [
         },
         pixels: {
           type: 'array',
-          description: 'Lista de pixels individuais.',
           items: {
             type: 'object',
             properties: {
@@ -210,11 +186,11 @@ const MCP_TOOLS = [
   },
   {
     name: 'set_tags',
-    description: 'Define ou atualiza as tags de animação no Anima-Pixel (ex: run de 0 a 3, idle de 0 a 1).',
+    description: 'Define ou atualiza as tags de animação no Anima-Pixel.',
     inputSchema: {
       type: 'object',
       properties: {
-        room: { type: 'string', description: 'Código opcional da sala isolada (padrão: "default").' },
+        room: { type: 'string' },
         tags: {
           type: 'array',
           items: {
@@ -237,18 +213,18 @@ const MCP_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        room: { type: 'string', description: 'Código opcional da sala isolada (padrão: "default").' }
+        room: { type: 'string' }
       }
     }
   },
   {
     name: 'read_frame',
-    description: 'Lê os pixels pintados (não-transparentes) e a grade ASCII visual de um quadro específico (0-based) para verificar o desenho.',
+    description: 'Lê os pixels pintados e a grade ASCII visual de um quadro específico (0-based) para verificar o desenho.',
     inputSchema: {
       type: 'object',
       properties: {
-        room: { type: 'string', description: 'Código opcional da sala isolada (padrão: "default").' },
-        frameIndex: { type: 'number', minimum: 0, description: 'Índice do quadro (0-based).' }
+        room: { type: 'string' },
+        frameIndex: { type: 'number', minimum: 0 }
       },
       required: ['frameIndex']
     }
@@ -262,7 +238,7 @@ function buildFrameInspection(room, frameIndex) {
   if (!grid || !Array.isArray(grid)) {
     return {
       room: room.roomId,
-      error: 'Ainda não há dados sincronizados do editor nesta sala. Certifique-se de que o editor HTML está conectado.'
+      error: 'Ainda não há dados sincronizados do editor nesta sala.'
     };
   }
 
@@ -306,7 +282,7 @@ function handleMcpRpc(body, urlObj = null, headers = {}) {
       result: {
         protocolVersion: '2024-11-05',
         capabilities: { tools: {} },
-        serverInfo: { name: 'anima-pixel-mcp', version: '2.2.0' }
+        serverInfo: { name: 'anima-pixel-mcp', version: '2.2.1' }
       }
     };
   }
@@ -316,11 +292,7 @@ function handleMcpRpc(body, urlObj = null, headers = {}) {
   }
 
   if (method === 'tools/list') {
-    return {
-      jsonrpc: '2.0',
-      id,
-      result: { tools: MCP_TOOLS }
-    };
+    return { jsonrpc: '2.0', id, result: { tools: MCP_TOOLS } };
   }
 
   if (method === 'tools/call') {
@@ -348,9 +320,7 @@ function handleMcpRpc(body, urlObj = null, headers = {}) {
       return {
         jsonrpc: '2.0',
         id,
-        result: {
-          content: [{ type: 'text', text: JSON.stringify(summary, null, 2) }]
-        }
+        result: { content: [{ type: 'text', text: JSON.stringify(summary, null, 2) }] }
       };
     }
 
@@ -359,9 +329,7 @@ function handleMcpRpc(body, urlObj = null, headers = {}) {
       return {
         jsonrpc: '2.0',
         id,
-        result: {
-          content: [{ type: 'text', text: JSON.stringify(inspection, null, 2) }]
-        }
+        result: { content: [{ type: 'text', text: JSON.stringify(inspection, null, 2) }] }
       };
     }
 
@@ -374,7 +342,7 @@ function handleMcpRpc(body, urlObj = null, headers = {}) {
           content: [
             {
               type: 'text',
-              text: `Comando "${toolName}" enfileirado na sala "${room.roomId}" (#${dispatched.seq}). Assim que o navegador estiver visível, o editor executará e enviará o estado atualizado para consulta via read_frame.`
+              text: `Comando "${toolName}" enfileirado na sala "${room.roomId}" (#${dispatched.seq}).`
             }
           ]
         }
@@ -414,7 +382,7 @@ const server = http.createServer((req, res) => {
     sendJson(res, 200, {
       ok: true,
       server: 'anima-pixel-mcp',
-      version: '2.2.0',
+      version: '2.2.1',
       room: room.roomId,
       latestSeq: room.commandSeq,
       activeRooms: rooms.size
@@ -547,6 +515,6 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`Anima-Pixel MCP v2.2.0 (Multi-Sala) ativo na porta ${PORT}`);
+  console.log(`Anima-Pixel MCP v2.2.1 (Multi-Sala) ativo na porta ${PORT}`);
 });
 ```
