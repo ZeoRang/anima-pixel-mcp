@@ -1,0 +1,11 @@
+services:
+​type: web
+name: anima-pixel-mcp
+runtime: node
+plan: free
+buildCommand: ""
+startCommand: node pixelforge-claude-mcp.mjs
+healthCheckPath: /health
+envVars:
+​key: NODE_ENV
+value: production
