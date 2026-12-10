@@ -45,8 +45,8 @@ function sanitizeRoomId(rawRoom) {
 }
 
 function getRoom(rawRoom, urlObj = null, headers = {}) {
-  const fromQuery = urlObj?.searchParams?.get('room');
-  const fromHeader = headers['x-pixelforge-room'];
+  const fromQuery = urlObj && urlObj.searchParams ? urlObj.searchParams.get('room') : null;
+  const fromHeader = headers ? headers['x-pixelforge-room'] : null;
   const roomId = sanitizeRoomId(rawRoom || fromQuery || fromHeader || 'default');
   if (!rooms.has(roomId)) {
     rooms.set(roomId, createRoomState(roomId));
@@ -55,17 +55,16 @@ function getRoom(rawRoom, urlObj = null, headers = {}) {
 }
 
 function corsHeaders(extra = {}) {
-  return {
+  return Object.assign({
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization, Mcp-Session-Id, X-PixelForge-Room',
-    'Access-Control-Expose-Headers': 'Mcp-Session-Id, X-PixelForge-Room',
-    ...extra
-  };
+    'Access-Control-Expose-Headers': 'Mcp-Session-Id, X-PixelForge-Room'
+  }, extra);
 }
 
 function sendJson(res, status, data, extraHeaders = {}) {
-  res.writeHead(status, corsHeaders({ 'Content-Type': 'application/json; charset=utf-8', ...extraHeaders }));
+  res.writeHead(status, corsHeaders(Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, extraHeaders)));
   res.end(JSON.stringify(data));
 }
 
@@ -79,19 +78,21 @@ function isAuthorized(req, urlObj) {
 
 function broadcastCommand(room, command) {
   room.commandSeq += 1;
-  const payload = {
+  const payload = Object.assign({
     seq: room.commandSeq,
     room: room.roomId,
-    id: `cmd_${room.commandSeq}_${Date.now()}`,
-    timestamp: new Date().toISOString(),
-    ...command
-  };
+    id: 'cmd_' + String(room.commandSeq) + '_' + String(Date.now()),
+    timestamp: new Date().toISOString()
+  }, command);
+
   room.pendingCommands.push(payload);
-  if (room.pendingCommands.length > 100) room.pendingCommands.shift();
+  if (room.pendingCommands.length > 100) {
+    room.pendingCommands.shift();
+  }
 
-  console.log(`[MCP -> Editor][sala:${room.roomId}] #${payload.seq} ${payload.tool || 'command'}`);
+  console.log('[MCP -> Editor][sala:' + room.roomId + '] #' + String(payload.seq) + ' ' + String(payload.tool || 'command'));
 
-  const frame = `event: command\ndata: ${JSON.stringify(payload)}\n\n`;
+  const frame = 'event: command\ndata: ' + JSON.stringify(payload) + '\n\n';
   for (const client of room.sseClients) {
     try {
       client.write(frame);
@@ -249,7 +250,7 @@ function buildFrameInspection(room, frameIndex) {
   for (let y = 0; y < size; y++) {
     let rowStr = '';
     for (let x = 0; x < size; x++) {
-      const c = grid[y]?.[x] || null;
+      const c = grid[y] && grid[y][x] ? grid[y][x] : null;
       if (c) {
         nonEmptyPixels.push({ x, y, color: c });
         rowStr += '#';
@@ -257,7 +258,7 @@ function buildFrameInspection(room, frameIndex) {
         rowStr += '.';
       }
     }
-    asciiRows.push(`${String(y).padStart(2, '0')}: ${rowStr}`);
+    asciiRows.push(String(y).padStart(2, '0') + ': ' + rowStr);
   }
 
   return {
@@ -282,7 +283,7 @@ function handleMcpRpc(body, urlObj = null, headers = {}) {
       result: {
         protocolVersion: '2024-11-05',
         capabilities: { tools: {} },
-        serverInfo: { name: 'anima-pixel-mcp', version: '2.2.1' }
+        serverInfo: { name: 'anima-pixel-mcp', version: '2.2.2' }
       }
     };
   }
@@ -334,7 +335,7 @@ function handleMcpRpc(body, urlObj = null, headers = {}) {
     }
 
     if (toolName === 'create_animation' || toolName === 'paint_pixels' || toolName === 'set_tags') {
-      const dispatched = broadcastCommand(room, { tool: toolName, ...args });
+      const dispatched = broadcastCommand(room, Object.assign({ tool: toolName }, args));
       return {
         jsonrpc: '2.0',
         id,
@@ -342,7 +343,7 @@ function handleMcpRpc(body, urlObj = null, headers = {}) {
           content: [
             {
               type: 'text',
-              text: `Comando "${toolName}" enfileirado na sala "${room.roomId}" (#${dispatched.seq}).`
+              text: 'Comando "' + String(toolName) + '" enfileirado na sala "' + String(room.roomId) + '" (#' + String(dispatched.seq) + ').'
             }
           ]
         }
@@ -352,19 +353,19 @@ function handleMcpRpc(body, urlObj = null, headers = {}) {
     return {
       jsonrpc: '2.0',
       id,
-      error: { code: -32601, message: `Ferramenta desconhecida: ${toolName}` }
+      error: { code: -32601, message: 'Ferramenta desconhecida: ' + String(toolName) }
     };
   }
 
   return {
     jsonrpc: '2.0',
     id,
-    error: { code: -32601, message: `Método MCP não suportado: ${method}` }
+    error: { code: -32601, message: 'Método MCP não suportado: ' + String(method) }
   };
 }
 
 const server = http.createServer((req, res) => {
-  const urlObj = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+  const urlObj = new URL(req.url || '/', 'http://' + (req.headers.host || 'localhost'));
   const room = getRoom(null, urlObj, req.headers);
 
   if (req.method === 'OPTIONS') {
@@ -382,7 +383,7 @@ const server = http.createServer((req, res) => {
     sendJson(res, 200, {
       ok: true,
       server: 'anima-pixel-mcp',
-      version: '2.2.1',
+      version: '2.2.2',
       room: room.roomId,
       latestSeq: room.commandSeq,
       activeRooms: rooms.size
@@ -397,9 +398,9 @@ const server = http.createServer((req, res) => {
       pendingCommandsCount: r.pendingCommands.length,
       ackedCommandsCount: Object.keys(r.commandAcks).length,
       sseClientsCount: r.sseClients.size,
-      gridSize: r.latestEditorState?.gridSize ?? 16,
-      frameCount: r.latestEditorState?.frameCount ?? 1,
-      updatedAt: r.latestEditorState?.updatedAt || null
+      gridSize: r.latestEditorState && typeof r.latestEditorState.gridSize === 'number' ? r.latestEditorState.gridSize : 16,
+      frameCount: r.latestEditorState && typeof r.latestEditorState.frameCount === 'number' ? r.latestEditorState.frameCount : 1,
+      updatedAt: r.latestEditorState ? r.latestEditorState.updatedAt : null
     }));
     sendJson(res, 200, {
       ok: true,
@@ -446,7 +447,7 @@ const server = http.createServer((req, res) => {
       Connection: 'keep-alive',
       'X-PixelForge-Room': room.roomId
     }));
-    res.write(`event: connected\ndata: ${JSON.stringify({ ok: true, room: room.roomId, latestSeq: room.commandSeq })}\n\n`);
+    res.write('event: connected\ndata: ' + JSON.stringify({ ok: true, room: room.roomId, latestSeq: room.commandSeq }) + '\n\n');
     room.sseClients.add(res);
     req.on('close', () => room.sseClients.delete(res));
     return;
@@ -469,10 +470,10 @@ const server = http.createServer((req, res) => {
       }
     }
 
-    const targetRoom = getRoom(parsed.room || parsed.arguments?.room, urlObj, req.headers);
+    const targetRoom = getRoom(parsed.room || (parsed.arguments && parsed.arguments.room), urlObj, req.headers);
 
     if (req.method === 'POST' && urlObj.pathname === '/api/state') {
-      targetRoom.latestEditorState = { ...targetRoom.latestEditorState, ...parsed, updatedAt: new Date().toISOString() };
+      targetRoom.latestEditorState = Object.assign({}, targetRoom.latestEditorState, parsed, { updatedAt: new Date().toISOString() });
       sendJson(res, 200, { ok: true, room: targetRoom.roomId }, { 'X-PixelForge-Room': targetRoom.roomId });
       return;
     }
@@ -499,7 +500,7 @@ const server = http.createServer((req, res) => {
 
     if (req.method === 'POST' && urlObj.pathname === '/mcp') {
       const sessionId = req.headers['mcp-session-id'] || crypto.randomUUID();
-      console.log(`[Claude -> MCP][sala:${targetRoom.roomId}] ${parsed.method || 'unknown'}`);
+      console.log('[Claude -> MCP][sala:' + targetRoom.roomId + '] ' + String(parsed.method || 'unknown'));
       const rpcResponse = handleMcpRpc(parsed, urlObj, req.headers);
       if (!rpcResponse) {
         res.writeHead(202, corsHeaders({ 'Mcp-Session-Id': sessionId, 'X-PixelForge-Room': targetRoom.roomId }));
@@ -515,6 +516,6 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`Anima-Pixel MCP v2.2.1 (Multi-Sala) ativo na porta ${PORT}`);
+  console.log('Anima-Pixel MCP v2.2.2 (Multi-Sala) ativo na porta ' + String(PORT));
 });
 ```
