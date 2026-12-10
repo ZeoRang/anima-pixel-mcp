@@ -1,4 +1,4 @@
-```javascript
+javascript
 #!/usr/bin/env node
 import http from 'node:http';
 import crypto from 'node:crypto';
@@ -518,4 +518,4 @@ const server = http.createServer((req, res) => {
 server.listen(PORT, '0.0.0.0', () => {
   console.log('Anima-Pixel MCP v2.2.3 (Multi-Sala) ativo na porta ' + String(PORT));
 });
-```
+
