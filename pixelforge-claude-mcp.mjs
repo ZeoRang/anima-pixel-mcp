@@ -283,7 +283,7 @@ function handleMcpRpc(body, urlObj = null, headers = {}) {
       result: {
         protocolVersion: '2024-11-05',
         capabilities: { tools: {} },
-        serverInfo: { name: 'anima-pixel-mcp', version: '2.2.2' }
+        serverInfo: { name: 'anima-pixel-mcp', version: '2.2.3' }
       }
     };
   }
@@ -383,7 +383,7 @@ const server = http.createServer((req, res) => {
     sendJson(res, 200, {
       ok: true,
       server: 'anima-pixel-mcp',
-      version: '2.2.2',
+      version: '2.2.3',
       room: room.roomId,
       latestSeq: room.commandSeq,
       activeRooms: rooms.size
@@ -516,6 +516,6 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log('Anima-Pixel MCP v2.2.2 (Multi-Sala) ativo na porta ' + String(PORT));
+  console.log('Anima-Pixel MCP v2.2.3 (Multi-Sala) ativo na porta ' + String(PORT));
 });
 ```
